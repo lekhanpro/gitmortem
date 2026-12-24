@@ -254,9 +254,10 @@ main {
 
 .section {
   padding: 52px 0;
+  scroll-margin-top: 60px;
 }
 
-[data-reveal] {
+.js [data-reveal] {
   opacity: 0;
   transform: translateY(22px);
   transition:
@@ -264,7 +265,7 @@ main {
     transform 0.55s ease;
 }
 
-[data-reveal].is-visible {
+.js [data-reveal].is-visible {
   opacity: 1;
   transform: translateY(0);
 }
@@ -804,11 +805,24 @@ pre {
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%);
 }
 
-.tab-panel {
+.js .tab-panel {
   display: none;
 }
 
-.tab-panel.is-active {
+.tab-panel + .tab-panel {
+  margin-top: 18px;
+}
+
+.js .tab-panel + .tab-panel {
+  margin-top: 0;
+}
+
+html:not(.js) .tab-list,
+html:not(.js) .copy-button {
+  display: none;
+}
+
+.js .tab-panel.is-active {
   display: block;
 }
 
@@ -973,7 +987,7 @@ pre {
   .hero,
   .proof-layout,
   .install-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hero-facts,
@@ -994,9 +1008,14 @@ pre {
 
 @media (max-width: 860px) {
   .masthead {
+    position: static;
     border-radius: 28px;
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .section {
+    scroll-margin-top: 0;
   }
 
   .site-nav {
@@ -1084,7 +1103,7 @@ pre {
     scroll-behavior: auto;
   }
 
-  [data-reveal] {
+  .js [data-reveal] {
     opacity: 1;
     transform: none;
     transition: none;

@@ -16,14 +16,20 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://lekhanpro.github.io/gitmortem/" />
-    <meta property="og:image" content="https://lekhanpro.github.io/gitmortem/assets/social-preview.svg" />
+    <meta property="og:image" content="https://lekhanpro.github.io/gitmortem/assets/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="gitmortem: from one bad hash to a report your team can act on."
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="gitmortem" />
     <meta
       name="twitter:description"
       content="Commit-to-postmortem analysis with root cause, blast radius, timeline, and prevention steps."
     />
-    <meta name="twitter:image" content="https://lekhanpro.github.io/gitmortem/assets/social-preview.svg" />
+    <meta name="twitter:image" content="https://lekhanpro.github.io/gitmortem/assets/social-preview.png" />
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,6 +38,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
   </head>
   <body>
     <div class="page-chrome" aria-hidden="true">
@@ -191,7 +200,7 @@
         <div class="proof-layout">
           <article class="report-showcase" data-reveal>
             <div class="showcase-topline">
-              <span class="meta-label">What ships in every report</span>
+              <span class="meta-label">What ships in an LLM-backed report</span>
               <a href="https://github.com/lekhanpro/gitmortem/blob/main/examples/sample-postmortem.md">
                 Open full sample
               </a>
@@ -349,21 +358,21 @@
         <div class="install-layout">
           <article class="install-panel" data-reveal>
             <div class="tab-list" role="tablist" aria-label="Install methods">
-              <button class="tab-button is-active" type="button" data-tab="pip" aria-selected="true">
+              <button class="tab-button is-active" type="button" role="tab" id="tab-pip" aria-controls="panel-pip" data-tab="pip" aria-selected="true">
                 pip
               </button>
-              <button class="tab-button" type="button" data-tab="curl" aria-selected="false">
+              <button class="tab-button" type="button" role="tab" id="tab-curl" aria-controls="panel-curl" data-tab="curl" aria-selected="false">
                 curl | bash
               </button>
-              <button class="tab-button" type="button" data-tab="powershell" aria-selected="false">
+              <button class="tab-button" type="button" role="tab" id="tab-powershell" aria-controls="panel-powershell" data-tab="powershell" aria-selected="false">
                 PowerShell
               </button>
-              <button class="tab-button" type="button" data-tab="npm" aria-selected="false">
+              <button class="tab-button" type="button" role="tab" id="tab-npm" aria-controls="panel-npm" data-tab="npm" aria-selected="false">
                 npm
               </button>
             </div>
 
-            <div class="tab-panel is-active" data-panel="pip" role="tabpanel">
+            <div class="tab-panel is-active" id="panel-pip" data-panel="pip" role="tabpanel" aria-labelledby="tab-pip">
               <div class="code-block">
                 <button class="copy-button" type="button">Copy</button>
                 <pre><code>python -m pip install git+https://github.com/lekhanpro/gitmortem.git
@@ -373,7 +382,7 @@ gitmortem HEAD~1</code></pre>
               <p class="tab-note">After the first tagged PyPI release, the install line becomes <code>pip install gitmortem</code>.</p>
             </div>
 
-            <div class="tab-panel" data-panel="curl" role="tabpanel">
+            <div class="tab-panel" id="panel-curl" data-panel="curl" role="tabpanel" aria-labelledby="tab-curl">
               <div class="code-block">
                 <button class="copy-button" type="button">Copy</button>
                 <pre><code>curl -fsSL https://raw.githubusercontent.com/lekhanpro/gitmortem/main/install.sh | bash
@@ -382,7 +391,7 @@ gitmortem HEAD~1 --no-llm</code></pre>
               <p class="tab-note">Useful when the fastest path is a shell install and an offline first run.</p>
             </div>
 
-            <div class="tab-panel" data-panel="powershell" role="tabpanel">
+            <div class="tab-panel" id="panel-powershell" data-panel="powershell" role="tabpanel" aria-labelledby="tab-powershell">
               <div class="code-block">
                 <button class="copy-button" type="button">Copy</button>
                 <pre><code>irm https://raw.githubusercontent.com/lekhanpro/gitmortem/main/install.ps1 | iex
@@ -391,7 +400,7 @@ python -m gitmortem HEAD~1</code></pre>
               <p class="tab-note">A Windows-friendly path that keeps the same Python runtime underneath.</p>
             </div>
 
-            <div class="tab-panel" data-panel="npm" role="tabpanel">
+            <div class="tab-panel" id="panel-npm" data-panel="npm" role="tabpanel" aria-labelledby="tab-npm">
               <div class="code-block">
                 <button class="copy-button" type="button">Copy</button>
                 <pre><code>npm install -g github:lekhanpro/gitmortem
@@ -433,8 +442,9 @@ gitmortem HEAD~1</code></pre>
           <details class="faq-item" open data-reveal>
             <summary>Does this send my whole repository to a model?</summary>
             <p>
-              No. The tool is built around commit facts, diff summaries, nearby history, and dependency
-              hints rather than blindly shipping an entire repository snapshot by default.
+              No. The prompts contain commit metadata, nearby commit messages, file names, dependency
+              hints, and up to five added and five removed lines per changed file. If a commit might
+              contain a secret, use <code>--no-llm</code>, which sends nothing.
             </p>
           </details>
 
