@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from html import escape
 
+import markdown
+from markdown.treeprocessors import Treeprocessor
+
 from gitmortem.git_analyzer import CommitFact
+
+# Everything except tab and newline. Escape sequences in a commit must not reach a terminal.
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+SAFE_LINK = re.compile(r"(?:https?://|mailto:|#)", re.IGNORECASE)
 
 POSTMORTEM_TEMPLATE = """# Postmortem: {short_hash} - {severity}
 
@@ -44,9 +52,7 @@ POSTMORTEM_TEMPLATE = """# Postmortem: {short_hash} - {severity}
 
 ## Diff Highlights
 
-```text
 {diff_summary}
-```
 
 ## Timeline
 
@@ -91,9 +97,7 @@ OFFLINE_TEMPLATE = """# Commit Report: {short_hash}
 
 ## Diff Highlights
 
-```text
 {diff_summary}
-```
 
 ## Timeline
 
@@ -196,52 +200,57 @@ def render_markdown(
     checklist: dict,
     blast_radius_text: str,
 ) -> str:
-    contributing = _bullet_lines(root_cause.get("contributing_factors") or ["None identified."])
-    unknowns = _bullet_lines(root_cause.get("unknowns") or ["None."])
-    affected_systems = ", ".join(root_cause.get("affected_systems") or ["unknown"])
+    # The dictionaries come from a model, so any field can be missing, null, or the wrong type.
+    contributing = _bullet_lines(_items(root_cause, "contributing_factors") or ["None identified."])
+    unknowns = _bullet_lines(_items(root_cause, "unknowns") or ["None."])
+    affected_systems = ", ".join(
+        _inline(item) for item in _items(root_cause, "affected_systems") or ["unknown"]
+    )
 
-    timeline_table = _render_timeline_table(timeline.get("timeline", []))
+    timeline_table = _render_timeline_table(_records(timeline, "timeline"))
     immediate_actions = (
         "\n".join(
-            f"- **[{item['priority']}]** {item['action']} *(owner: {item['owner']})*"
-            for item in checklist.get("immediate_actions", [])
+            f"- **[{_field(item, 'priority', 'P?')}]** {_field(item, 'action')} "
+            f"*(owner: {_field(item, 'owner', 'unassigned')})*"
+            for item in _records(checklist, "immediate_actions")
         )
         or "- None generated."
     )
     prevention_items = (
         "\n".join(
-            f"- `{item['type'].upper()}` {item['item']}"
-            for item in checklist.get("prevention_items", [])
+            f"- `{_field(item, 'type', 'other').upper()}` {_field(item, 'item')}"
+            for item in _records(checklist, "prevention_items")
         )
         or "- None generated."
     )
     detection_improvements = _bullet_lines(
-        checklist.get("detection_improvements") or ["No detection improvements suggested."]
+        _items(checklist, "detection_improvements") or ["No detection improvements suggested."]
     )
 
-    return POSTMORTEM_TEMPLATE.format(
+    report = POSTMORTEM_TEMPLATE.format(
         short_hash=commit_fact.short_hash,
-        severity=checklist.get("severity", "SEV3"),
-        root_cause=root_cause.get("root_cause", "Unable to determine root cause."),
-        author=commit_fact.author,
+        severity=_field(checklist, "severity", "SEV3"),
+        root_cause=_field(root_cause, "root_cause", "Unable to determine root cause."),
+        author=_inline(commit_fact.author),
         timestamp=commit_fact.timestamp,
-        impact=checklist.get("estimated_impact", "unknown"),
-        confidence=root_cause.get("confidence", "unknown"),
-        time_to_detect=timeline.get("time_to_detect", "unknown"),
-        deploy_pattern=timeline.get("deploy_pattern", "unknown"),
-        trigger=root_cause.get("trigger", "unknown"),
+        impact=_field(checklist, "estimated_impact"),
+        confidence=_field(root_cause, "confidence"),
+        time_to_detect=_field(timeline, "time_to_detect"),
+        deploy_pattern=_field(timeline, "deploy_pattern"),
+        trigger=_field(root_cause, "trigger"),
         contributing_factors=contributing,
         unknowns=unknowns,
         files_changed=", ".join(f"`{name}`" for name in commit_fact.files_changed[:8]) or "none",
         affected_systems=affected_systems,
         blast_radius_raw=blast_radius_text,
-        diff_summary=diff_summary,
+        diff_summary=_code_block(diff_summary),
         timeline=timeline_table,
         immediate_actions=immediate_actions,
         prevention_items=prevention_items,
         detection_improvements=detection_improvements,
         generated_at=_generated_at(),
     )
+    return CONTROL_CHARACTERS.sub("", report)
 
 
 def render_offline_markdown(
@@ -250,28 +259,42 @@ def render_offline_markdown(
     blast_radius_text: str,
     timeline: dict,
 ) -> str:
-    return OFFLINE_TEMPLATE.format(
+    report = OFFLINE_TEMPLATE.format(
         short_hash=commit_fact.short_hash,
-        author=commit_fact.author,
+        author=_inline(commit_fact.author),
         timestamp=commit_fact.timestamp,
         file_count=len(commit_fact.files_changed),
         insertions=commit_fact.insertions,
         deletions=commit_fact.deletions,
-        message=commit_fact.message,
+        message=_code_block(commit_fact.message or commit_fact.subject),
         blast_radius=blast_radius_text,
-        diff_summary=diff_summary,
-        timeline=_render_timeline_table(timeline.get("timeline", [])),
+        diff_summary=_code_block(diff_summary),
+        timeline=_render_timeline_table(_records(timeline, "timeline")),
         generated_at=_generated_at(),
     )
+    return CONTROL_CHARACTERS.sub("", report)
+
+
+class _SafeLinks(Treeprocessor):
+    """Turn links with any other scheme, such as javascript:, into plain text."""
+
+    def run(self, root) -> None:
+        for link in root.iter("a"):
+            if not SAFE_LINK.match(link.get("href", "")):
+                link.tag = "span"
+                link.attrib.clear()
 
 
 def render_html(markdown_report: str, title: str) -> str:
-    try:
-        import markdown
-    except ImportError as exc:
-        raise RuntimeError("HTML export requires the 'markdown' package.") from exc
+    # Commit messages, file names, and model output are untrusted, and Markdown allows raw HTML.
+    # Without these processors HTML is escaped, and images cannot load from other servers.
+    converter = markdown.Markdown(extensions=["tables", "fenced_code"])
+    converter.preprocessors.deregister("html_block")
+    for pattern in ("html", "image_link", "image_reference", "short_image_ref"):
+        converter.inlinePatterns.deregister(pattern)
+    converter.treeprocessors.register(_SafeLinks(converter), "safe_links", 0)
 
-    body = markdown.markdown(markdown_report, extensions=["tables", "fenced_code"])
+    body = converter.convert(markdown_report)
     return HTML_TEMPLATE.format(title=escape(title), body=body)
 
 
@@ -279,14 +302,42 @@ def _render_timeline_table(events: list[dict]) -> str:
     lines = ["| Time | Event | Hash |", "|---|---|---|"]
     for event in events:
         lines.append(
-            f"| {event.get('time', 'unknown')} | {event.get('event', 'unknown')} | "
-            f"`{event.get('hash', '')}` |"
+            f"| {_field(event, 'time')} | {_field(event, 'event')} | "
+            f"`{_field(event, 'hash', '-')}` |"
         )
     return "\n".join(lines)
 
 
-def _bullet_lines(items: list[str]) -> str:
-    return "\n".join(f"- {item}" for item in items)
+def _bullet_lines(items: list[object]) -> str:
+    return "\n".join(f"- {_inline(item)}" for item in items)
+
+
+def _items(data: dict, key: str) -> list[object]:
+    value = data.get(key)
+    if isinstance(value, list):
+        return [item for item in value if item not in (None, "")]
+    return [value] if value else []
+
+
+def _records(data: dict, key: str) -> list[dict]:
+    return [item for item in _items(data, key) if isinstance(item, dict)]
+
+
+def _field(data: dict, key: str, default: str = "unknown") -> str:
+    value = data.get(key)
+    return default if value in (None, "") else _inline(value)
+
+
+def _inline(value: object) -> str:
+    """Keep a value on one line and inside its table cell."""
+    return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def _code_block(text: str) -> str:
+    # The fence has to be longer than any run of backticks in the content.
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}text\n{text}\n{fence}"
 
 
 def _generated_at() -> str:

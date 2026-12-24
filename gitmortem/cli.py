@@ -6,6 +6,7 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.text import Text
 
 from gitmortem import __version__
 from gitmortem.blast_radius import blast_radius_summary, find_dependents
@@ -27,15 +28,19 @@ from gitmortem.renderer import render_html, render_markdown, render_offline_mark
 from gitmortem.timeline import fallback_timeline
 
 console = Console()
+# Progress and errors stay out of redirected or piped reports.
+err_console = Console(stderr=True)
 app = typer.Typer(
     add_completion=False,
     rich_markup_mode="rich",
+    # Tracebacks must never print local variables: they include the API key.
+    pretty_exceptions_show_locals=False,
     help="Because someone has to explain what you broke.",
 )
 REPO_HELP = "Path to the git repository."
 OUTPUT_HELP = "Write markdown report to this file."
 HTML_HELP = "Also write a standalone HTML report."
-HTML_OUTPUT_HELP = "Path for the HTML report."
+HTML_OUTPUT_HELP = "Path for the HTML report. Implies --html."
 NO_LLM_HELP = "Skip AI analysis and render a deterministic report."
 PROVIDER_HELP = "LLM provider: groq, openai, anthropic, openrouter, ollama, compatible."
 MODEL_HELP = "Override the provider default model."
@@ -61,16 +66,32 @@ def postmortem(
     model: str | None = typer.Option(None, "--model", help=MODEL_HELP),
     api_key: str | None = typer.Option(None, "--api-key", help="Inline API key override."),
     base_url: str | None = typer.Option(None, "--base-url", help=BASE_URL_HELP),
-    window: int = typer.Option(10, "--window", help=WINDOW_HELP),
-    version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True),
+    window: int = typer.Option(10, "--window", min=0, help=WINDOW_HELP),
+    version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_version_callback,
+        is_eager=True,
+        help="Show the version and exit.",
+    ),
 ) -> None:
     del version
 
     try:
         repo_path = repo.expanduser().resolve()
+        html = html or html_output is not None
+        markdown_output_path = _resolve_markdown_output_path(output)
+        if html and markdown_output_path:
+            if _resolve_html_output_path(html_output, markdown_output_path, "") == (
+                markdown_output_path
+            ):
+                raise ConfigError("The Markdown and HTML reports need different output paths.")
 
         with Progress(
-            SpinnerColumn(), TextColumn("{task.description}"), console=console
+            SpinnerColumn(),
+            TextColumn("{task.description}"),
+            console=err_console,
+            transient=True,
         ) as progress:
             task = progress.add_task("Extracting commit facts...", total=None)
             commit_fact = extract_commit(str(repo_path), commit_hash)
@@ -121,27 +142,28 @@ def postmortem(
                     blast_radius_text=blast_text,
                 )
 
-            progress.update(task, description="Done.", completed=True)
+        # Print first, so that a failed write does not lose a report the model already produced.
+        console.print(Markdown(report))
 
-        markdown_output_path = _resolve_markdown_output_path(output)
         if markdown_output_path:
-            markdown_output_path.parent.mkdir(parents=True, exist_ok=True)
-            markdown_output_path.write_text(report, encoding="utf-8")
-            console.print(f"[green]Markdown report written to {markdown_output_path}[/green]")
+            _write_report(markdown_output_path, report, "Markdown")
 
         if html:
             html_report = render_html(report, f"gitmortem {commit_fact.short_hash}")
             resolved_html_output = _resolve_html_output_path(
                 html_output, markdown_output_path, commit_fact.short_hash
             )
-            resolved_html_output.parent.mkdir(parents=True, exist_ok=True)
-            resolved_html_output.write_text(html_report, encoding="utf-8")
-            console.print(f"[green]HTML report written to {resolved_html_output}[/green]")
-
-        console.print(Markdown(report))
-    except (ConfigError, GitAnalyzerError, LLMOrchestrationError, RuntimeError) as exc:
-        console.print(f"[red]{exc}[/red]")
+            _write_report(resolved_html_output, html_report, "HTML")
+    except (ConfigError, GitAnalyzerError, LLMOrchestrationError, OSError) as exc:
+        # Text, not markup: messages can contain square brackets.
+        err_console.print(Text(str(exc), style="red"), soft_wrap=True)
         raise typer.Exit(code=1) from exc
+
+
+def _write_report(path: Path, content: str, label: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    console.print(Text(f"{label} report written to {path}", style="green"), soft_wrap=True)
 
 
 def _resolve_markdown_output_path(output: Path | None) -> Path | None:
