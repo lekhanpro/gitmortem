@@ -109,6 +109,16 @@ def test_report_from_each_provider(repo, provider, name: str) -> None:
             assert "max_tokens" not in body
 
 
+def test_single_contributing_factor_is_not_split_into_letters(repo, provider) -> None:
+    provider.text = json.dumps({**ANSWER, "contributing_factors": "no tests"})
+
+    result = _run(repo, provider, "groq")
+
+    assert result.exit_code == 0, result.output
+    checklist_prompt = provider.requests[2][1]["messages"][1]["content"]
+    assert "CONTRIBUTING FACTORS: no tests" in checklist_prompt
+
+
 @pytest.mark.parametrize("name", ["groq", "anthropic"])
 def test_api_error_is_a_message_without_a_traceback_or_the_key(repo, provider, name: str) -> None:
     provider.status = 401

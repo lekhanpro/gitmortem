@@ -246,12 +246,14 @@ def run_timeline(
 
 
 def run_checklist(settings: LLMSettings, root_cause_data: dict, commit_fact: CommitFact) -> dict:
+    # The model may answer with a single string, or with null, instead of a list.
+    factors = root_cause_data.get("contributing_factors") or ["none"]
+    if not isinstance(factors, list):
+        factors = [factors]
     prompt = CHECKLIST_USER.format(
         root_cause=root_cause_data.get("root_cause") or "unknown",
         trigger=root_cause_data.get("trigger") or "unknown",
-        contributing_factors=", ".join(
-            str(factor) for factor in root_cause_data.get("contributing_factors") or ["none"]
-        ),
+        contributing_factors=", ".join(str(factor) for factor in factors),
         affected_files=", ".join(commit_fact.files_changed[:12]),
     )
     return StructuredLLMClient(settings).complete_json(CHECKLIST_SYSTEM, prompt)

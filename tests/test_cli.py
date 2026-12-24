@@ -71,6 +71,7 @@ def test_errors_are_short_messages_on_stderr(repo, tmp_path: Path) -> None:
         ([commit, *base, "-o", str(tmp_path)], str(tmp_path)),
         ([commit, *base, "--html", "-o", same], "different output paths"),
         ([commit, "--repo", str(repo.path)], "Set GROQ_API_KEY"),
+        ([commit, *base, "-o", "~no-such-user/report.md"], "home directory"),
     ]:
         result = runner.invoke(app, args)
         assert result.exit_code == 1

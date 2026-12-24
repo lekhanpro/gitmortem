@@ -154,7 +154,7 @@ def postmortem(
                 html_output, markdown_output_path, commit_fact.short_hash
             )
             _write_report(resolved_html_output, html_report, "HTML")
-    except (ConfigError, GitAnalyzerError, LLMOrchestrationError, OSError) as exc:
+    except (ConfigError, GitAnalyzerError, LLMOrchestrationError, RuntimeError, OSError) as exc:
         # Text, not markup: messages can contain square brackets.
         err_console.print(Text(str(exc), style="red"), soft_wrap=True)
         raise typer.Exit(code=1) from exc
