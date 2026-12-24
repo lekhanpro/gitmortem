@@ -16,7 +16,8 @@
   <text x="92" y="432" fill="#1D1C1A" font-family="Fraunces, Georgia, serif" font-size="64" font-weight="700">can act on.</text>
 
   <text x="92" y="492" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="26" font-weight="600">
-    Root cause, blast radius, timeline, severity, and prevention steps.
+    Root cause, blast radius, timeline, severity,
+    <tspan x="92" dy="34">and prevention steps.</tspan>
   </text>
 
   <rect x="760" y="114" width="388" height="178" rx="26" fill="#15212A"/>
@@ -29,20 +30,20 @@
   <text x="790" y="214" fill="#EDF2F5" font-family="Manrope, Arial, sans-serif" font-size="24" font-weight="800">SEV2</text>
   <text x="790" y="252" fill="#90C0CB" font-family="IBM Plex Mono, monospace" font-size="16">ROOT CAUSE</text>
   <text x="790" y="278" fill="#EDF2F5" font-family="Manrope, Arial, sans-serif" font-size="19" font-weight="600">
-    Provider fallback vanished during a config refactor.
+    Fallback lost in a config refactor.
   </text>
 
   <rect x="760" y="320" width="186" height="204" rx="26" fill="#EEF2F4" stroke="#C6D4DA"/>
   <text x="790" y="360" fill="#8F2F21" font-family="Manrope, Arial, sans-serif" font-size="14" font-weight="800" letter-spacing="2">ROOT CAUSE</text>
-  <text x="790" y="412" fill="#1D1C1A" font-family="Fraunces, Georgia, serif" font-size="32" font-weight="700">Specific trigger.</text>
-  <text x="790" y="448" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="18" font-weight="600">Diff facts, timeline,</text>
-  <text x="790" y="474" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="18" font-weight="600">and explicit unknowns.</text>
+  <text x="790" y="412" fill="#1D1C1A" font-family="Fraunces, Georgia, serif" font-size="17" font-weight="700">Specific trigger.</text>
+  <text x="790" y="448" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="13" font-weight="600">Diff facts, timeline,</text>
+  <text x="790" y="474" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="13" font-weight="600">and explicit unknowns.</text>
 
   <rect x="962" y="320" width="186" height="204" rx="26" fill="#FFF6F2" stroke="#E7C7B7"/>
   <text x="992" y="360" fill="#8F2F21" font-family="Manrope, Arial, sans-serif" font-size="14" font-weight="800" letter-spacing="2">NEVER AGAIN</text>
-  <text x="992" y="412" fill="#1D1C1A" font-family="Fraunces, Georgia, serif" font-size="32" font-weight="700">Actionable fixes.</text>
-  <text x="992" y="448" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="18" font-weight="600">Tests, tooling,</text>
-  <text x="992" y="474" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="18" font-weight="600">monitoring, process.</text>
+  <text x="992" y="412" fill="#1D1C1A" font-family="Fraunces, Georgia, serif" font-size="17" font-weight="700">Actionable fixes.</text>
+  <text x="992" y="448" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="13" font-weight="600">Tests, tooling,</text>
+  <text x="992" y="474" fill="#5B554D" font-family="Manrope, Arial, sans-serif" font-size="13" font-weight="600">monitoring, process.</text>
 
   <defs>
     <linearGradient id="brand" x1="92" y1="86" x2="166" y2="160" gradientUnits="userSpaceOnUse">

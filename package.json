@@ -8,6 +8,8 @@
   },
   "files": [
     "bin",
+    "gitmortem/*.py",
+    "pyproject.toml",
     "LICENSE",
     "README.md"
   ],

@@ -115,7 +115,7 @@ class StructuredLLMClient:
 
     def _openai_compatible_complete(self, system_prompt: str, user_prompt: str) -> str:
         try:
-            from openai import OpenAI
+            from openai import OpenAI, OpenAIError
         except ImportError as exc:
             raise LLMOrchestrationError(
                 "The 'openai' package is required for Groq, OpenAI, OpenRouter, "
@@ -131,37 +131,68 @@ class StructuredLLMClient:
                 "X-Title": "gitmortem",
             }
 
-        client = OpenAI(**client_kwargs)
-        response = client.chat.completions.create(
-            model=self.settings.model,
-            temperature=self.settings.temperature,
-            max_tokens=self.settings.max_tokens,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
-        content = response.choices[0].message.content
+        # OpenAI's own reasoning models reject max_tokens and a custom temperature, while many
+        # compatible servers only know max_tokens.
+        if self.settings.provider == "openai":
+            options = {"max_completion_tokens": self.settings.max_tokens}
+        else:
+            options = {
+                "max_tokens": self.settings.max_tokens,
+                "temperature": self.settings.temperature,
+            }
+
+        try:
+            response = OpenAI(**client_kwargs).chat.completions.create(
+                model=self.settings.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                **options,
+            )
+        except OpenAIError as exc:
+            raise self._request_error(exc) from exc
+
+        if not response.choices:
+            raise LLMOrchestrationError("Model returned an empty response.")
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise self._truncated_error()
+        content = choice.message.content
         if not content:
             raise LLMOrchestrationError("Model returned an empty response.")
         return content
 
     def _anthropic_complete(self, system_prompt: str, user_prompt: str) -> str:
         try:
-            from anthropic import Anthropic
+            from anthropic import Anthropic, AnthropicError
         except ImportError as exc:
             raise LLMOrchestrationError(
                 "The 'anthropic' package is required for Anthropic provider."
             ) from exc
 
-        client = Anthropic(api_key=self.settings.api_key)
-        response = client.messages.create(
-            model=self.settings.model,
-            max_tokens=self.settings.max_tokens,
-            temperature=self.settings.temperature,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_prompt}],
-        )
+        client_kwargs: dict[str, object] = {"api_key": self.settings.api_key}
+        if self.settings.base_url:
+            client_kwargs["base_url"] = self.settings.base_url
+
+        try:
+            # No temperature: the Messages API no longer accepts sampling parameters.
+            response = Anthropic(**client_kwargs).messages.create(
+                model=self.settings.model,
+                max_tokens=self.settings.max_tokens,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}],
+            )
+        except AnthropicError as exc:
+            raise self._request_error(exc) from exc
+
+        if response.stop_reason == "refusal":
+            raise LLMOrchestrationError(
+                f"Model '{self.settings.model}' declined to analyze this commit. "
+                "Try another --model, or use --no-llm."
+            )
+        if response.stop_reason == "max_tokens":
+            raise self._truncated_error()
         chunks = [
             block.text for block in response.content if getattr(block, "type", None) == "text"
         ]
@@ -169,6 +200,18 @@ class StructuredLLMClient:
         if not payload:
             raise LLMOrchestrationError("Model returned an empty response.")
         return payload
+
+    def _request_error(self, exc: Exception) -> LLMOrchestrationError:
+        return LLMOrchestrationError(
+            f"Request to provider '{self.settings.provider}' "
+            f"(model '{self.settings.model}') failed: {exc}"
+        )
+
+    def _truncated_error(self) -> LLMOrchestrationError:
+        return LLMOrchestrationError(
+            f"Model '{self.settings.model}' hit the {self.settings.max_tokens}-token output limit "
+            "before finishing. Try a smaller --window, another --model, or --no-llm."
+        )
 
 
 def run_root_cause(
@@ -203,10 +246,14 @@ def run_timeline(
 
 
 def run_checklist(settings: LLMSettings, root_cause_data: dict, commit_fact: CommitFact) -> dict:
+    # The model may answer with a single string, or with null, instead of a list.
+    factors = root_cause_data.get("contributing_factors") or ["none"]
+    if not isinstance(factors, list):
+        factors = [factors]
     prompt = CHECKLIST_USER.format(
-        root_cause=root_cause_data["root_cause"],
-        trigger=root_cause_data["trigger"],
-        contributing_factors=", ".join(root_cause_data.get("contributing_factors", [])),
+        root_cause=root_cause_data.get("root_cause") or "unknown",
+        trigger=root_cause_data.get("trigger") or "unknown",
+        contributing_factors=", ".join(str(factor) for factor in factors),
         affected_files=", ".join(commit_fact.files_changed[:12]),
     )
     return StructuredLLMClient(settings).complete_json(CHECKLIST_SYSTEM, prompt)
@@ -214,9 +261,13 @@ def run_checklist(settings: LLMSettings, root_cause_data: dict, commit_fact: Com
 
 def _parse_json_payload(text: str) -> dict:
     try:
-        return json.loads(text)
+        payload = json.loads(text)
     except json.JSONDecodeError:
         pass
+    else:
+        if isinstance(payload, dict):
+            return payload
+        raise LLMOrchestrationError("Model response was not a JSON object.")
 
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:

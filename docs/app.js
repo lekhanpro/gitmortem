@@ -54,7 +54,6 @@ function activateTab(tab) {
 }
 
 for (const [index, tab] of tabs.entries()) {
-  tab.setAttribute("role", "tab");
   tab.setAttribute("tabindex", index === 0 ? "0" : "-1");
 
   tab.addEventListener("click", () => activateTab(tab));
@@ -167,7 +166,7 @@ if (sections.length > 0 && navLinks.length > 0) {
         const active = link.getAttribute("href") === activeId;
         link.classList.toggle("is-current", active);
         if (active) {
-          link.setAttribute("aria-current", "page");
+          link.setAttribute("aria-current", "location");
         } else {
           link.removeAttribute("aria-current");
         }
@@ -212,9 +211,13 @@ if (signalPanel && signalTitle && signalBody && signalCaption && signalDots.leng
   };
 
   if (!reduceMotion.matches) {
-    window.setInterval(() => {
+    // Play through once and stop, so the text does not keep changing next to the content.
+    const signalTimer = window.setInterval(() => {
       signalIndex = (signalIndex + 1) % signalFrames.length;
       renderSignal(signalIndex);
+      if (signalIndex === 0) {
+        window.clearInterval(signalTimer);
+      }
     }, 3200);
   } else {
     renderSignal(signalIndex);

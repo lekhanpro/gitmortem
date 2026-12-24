@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from gitmortem.git_analyzer import CommitFact
@@ -9,8 +10,7 @@ def build_history_context(surrounding_commits: list[CommitFact]) -> str:
     if not surrounding_commits:
         return "No surrounding commits found."
     return "\n".join(
-        f"[{commit.short_hash}] {commit.timestamp[:19]} | {commit.author} | "
-        f"{commit.message.splitlines()[0][:100]}"
+        f"[{commit.short_hash}] {commit.timestamp} | {commit.author} | {commit.subject[:100]}"
         for commit in surrounding_commits
     )
 
@@ -46,9 +46,12 @@ def fallback_timeline(commit_fact: CommitFact, surrounding_commits: list[CommitF
 
 
 def _describe_commit(commit_fact: CommitFact) -> str:
-    summary = commit_fact.message.splitlines()[0]
     file_count = len(commit_fact.files_changed)
-    return f"{commit_fact.author} committed '{summary}' touching {file_count} file(s)."
+    author, subject = (
+        re.sub(r"([\\`*_\[\]])", r"\\\1", text)
+        for text in (commit_fact.author, commit_fact.subject)
+    )
+    return f"{author} committed '{subject}' touching {file_count} file(s)."
 
 
 def _relative_label(commit_time: datetime, target_time: datetime, is_target: bool) -> str:
@@ -68,7 +71,9 @@ def _relative_label(commit_time: datetime, target_time: datetime, is_target: boo
         return f"{sign}{days}d {hours}h"
     if hours:
         return f"{sign}{hours}h {minutes}m"
-    return f"{sign}{max(minutes, 1)}m"
+    if minutes or not seconds:
+        return f"{sign}{minutes}m"
+    return f"{sign}{seconds}s"
 
 
 def _classify_deploy_pattern(message: str) -> str:

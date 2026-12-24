@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_PROVIDER = "groq"
 DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
-    "openai": "gpt-4.1-mini",
-    "anthropic": "claude-3-7-sonnet-latest",
-    "openrouter": "openai/gpt-4.1-mini",
+    "groq": "openai/gpt-oss-120b",
+    "openai": "gpt-6-luna",
+    "anthropic": "claude-sonnet-5-5",
+    "openrouter": "openai/gpt-6-luna",
     "ollama": "llama3.1:8b",
-    "compatible": "gpt-4.1-mini",
+    "compatible": "gpt-6-luna",
 }
+# Upper bounds that include reasoning tokens, which most default models spend before answering.
+DEFAULT_MAX_TOKENS = 4096
+ANTHROPIC_MAX_TOKENS = 16000
 PROVIDER_ENV_KEYS = {
     "groq": "GROQ_API_KEY",
     "openai": "OPENAI_API_KEY",
@@ -37,10 +40,10 @@ class ConfigError(RuntimeError):
 class LLMSettings:
     provider: str
     model: str
-    api_key: str | None
+    api_key: str | None = field(repr=False)
     base_url: str | None
     temperature: float = 0.1
-    max_tokens: int = 1000
+    max_tokens: int = DEFAULT_MAX_TOKENS
 
 
 def resolve_provider(provider: str | None) -> str:
@@ -83,7 +86,7 @@ def build_llm_settings(
     api_key: str | None = None,
     base_url: str | None = None,
     temperature: float = 0.1,
-    max_tokens: int = 1000,
+    max_tokens: int | None = None,
 ) -> LLMSettings:
     selected_provider = resolve_provider(provider)
     selected_model = model or default_model_for(selected_provider)
@@ -102,7 +105,8 @@ def build_llm_settings(
         api_key=selected_api_key,
         base_url=selected_base_url,
         temperature=temperature,
-        max_tokens=max_tokens,
+        max_tokens=max_tokens
+        or (ANTHROPIC_MAX_TOKENS if selected_provider == "anthropic" else DEFAULT_MAX_TOKENS),
     )
 
 
