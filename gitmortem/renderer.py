@@ -132,6 +132,7 @@ HTML_TEMPLATE = """<!doctype html>
         linear-gradient(180deg, #08101f 0%, #0b1020 100%);
       color: var(--text);
       line-height: 1.6;
+      overflow-wrap: break-word;
     }}
     main {{
       max-width: 960px;
@@ -171,6 +172,7 @@ HTML_TEMPLATE = """<!doctype html>
       padding: 16px;
       border-radius: 14px;
       overflow: auto;
+      white-space: pre-wrap;
     }}
     blockquote {{
       margin: 0 0 24px;

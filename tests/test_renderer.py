@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from gitmortem.blast_radius import blast_radius_summary
 from gitmortem.git_analyzer import CommitFact
 from gitmortem.renderer import render_html, render_markdown, render_offline_markdown
 from gitmortem.timeline import fallback_timeline
@@ -30,7 +31,9 @@ def test_html_report_neutralizes_untrusted_content() -> None:
         "![c](https://evil.example/x.png) [d](https://example.com)"
     )
 
-    html = render_html(_offline(_commit(message)), "<title>")
+    # Directly, as model output would arrive, and through a report as a commit message.
+    html = render_html(message, "<title>")
+    html += render_html(_offline(_commit(message)), "report")
 
     assert "<script" not in html
     assert "<img" not in html
@@ -47,6 +50,18 @@ def test_commit_message_cannot_change_the_report_structure() -> None:
     assert html.count("<h1>") == 1
     assert "\x1b" not in report
     assert "| Author | A \\| B |" in report
+
+
+def test_names_with_underscores_and_asterisks_stay_literal() -> None:
+    commit = _commit("Fix __init__ and *args")
+    timeline = fallback_timeline(commit, [commit])
+    radius = blast_radius_summary({"pkg/__init__.py": ["pkg/__main__.py"]})
+
+    html = render_html(render_offline_markdown(commit, "diff", radius, timeline), "report")
+
+    assert "committed 'Fix __init__ and *args'" in html
+    assert "<code>pkg/__init__.py</code>" in html
+    assert "<code>pkg/__main__.py</code>" in html
 
 
 def test_empty_commit_message() -> None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from gitmortem.git_analyzer import CommitFact
@@ -46,7 +47,11 @@ def fallback_timeline(commit_fact: CommitFact, surrounding_commits: list[CommitF
 
 def _describe_commit(commit_fact: CommitFact) -> str:
     file_count = len(commit_fact.files_changed)
-    return f"{commit_fact.author} committed '{commit_fact.subject}' touching {file_count} file(s)."
+    author, subject = (
+        re.sub(r"([\\`*_\[\]])", r"\\\1", text)
+        for text in (commit_fact.author, commit_fact.subject)
+    )
+    return f"{author} committed '{subject}' touching {file_count} file(s)."
 
 
 def _relative_label(commit_time: datetime, target_time: datetime, is_target: bool) -> str:

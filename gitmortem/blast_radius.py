@@ -72,10 +72,11 @@ def blast_radius_summary(dependents: dict[str, list[str]]) -> str:
     for changed_file, imported_by in dependents.items():
         if not imported_by:
             continue
-        preview = ", ".join(imported_by[:5])
+        # Backticks keep Markdown from reading __init__.py as bold text.
+        preview = ", ".join(f"`{name}`" for name in imported_by[:5])
         suffix = "..." if len(imported_by) > 5 else ""
         lines.append(
-            f"- {changed_file} -> imported by {len(imported_by)} file(s): {preview}{suffix}"
+            f"- `{changed_file}` -> imported by {len(imported_by)} file(s): {preview}{suffix}"
         )
     return "\n".join(lines)
 

@@ -36,7 +36,7 @@
 
 Total files potentially affected: 3
 
-- gitmortem/config.py -> imported by 3 file(s): gitmortem/cli.py, gitmortem/llm.py, tests/test_cli.py
+- `gitmortem/config.py` -> imported by 3 file(s): `gitmortem/cli.py`, `gitmortem/llm.py`, `tests/test_cli.py`
 
 ## Timeline
 
