@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -75,3 +76,18 @@ def test_errors_are_short_messages_on_stderr(repo, tmp_path: Path) -> None:
         assert result.exit_code == 1
         assert isinstance(result.exception, SystemExit), args
         assert message in result.stderr
+
+
+def test_module_entry_point_ignores_modules_in_the_analyzed_repository(tmp_path: Path) -> None:
+    for name in ("git", "markdown", "typer"):
+        (tmp_path / f"{name}.py").write_text("raise SystemExit('hijacked')\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "gitmortem", "--version"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("gitmortem ")
