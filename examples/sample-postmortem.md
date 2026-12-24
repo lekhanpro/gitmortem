@@ -1,3 +1,5 @@
+<!-- Illustrative example: the commit and the incident are made up to show the report format. -->
+
 # Postmortem: 9af31c2d - SEV2
 
 > **A refactor removed the null-guard around provider config resolution, causing every Groq-backed invocation to fail during startup when no explicit model override was present.**
@@ -32,7 +34,8 @@
 
 **Affected Systems:** CLI startup, provider resolution, installation smoke tests
 
-Total files potentially affected: 4
+Total files potentially affected: 3
+
 - gitmortem/config.py -> imported by 3 file(s): gitmortem/cli.py, gitmortem/llm.py, tests/test_cli.py
 
 ## Timeline
@@ -53,7 +56,7 @@ Total files potentially affected: 4
 
 - `TEST` Add startup tests that assert the default provider works with env-only configuration.
 - `TOOLING` Add release smoke checks that run `gitmortem --version` and `gitmortem HEAD~1 --no-llm`.
-- `DOCUMENTATION` Keep install instructions aligned with the actual default provider and release path.
+- `DOCS` Keep install instructions aligned with the actual default provider and release path.
 
 ## Detection Improvements
 

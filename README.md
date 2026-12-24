@@ -58,7 +58,7 @@ Most commit summarizers stop at "what changed."
   <img src="docs/assets/report-preview.svg" alt="gitmortem report preview" width="100%" />
 </p>
 
-Sample report:
+Sample report (an illustrative incident, not a real one):
 
 - [examples/sample-postmortem.md](examples/sample-postmortem.md)
 
@@ -96,6 +96,14 @@ Works today directly from GitHub:
 python -m pip install git+https://github.com/lekhanpro/gitmortem.git
 ```
 
+If your system Python refuses with `externally-managed-environment`, install it as a tool instead:
+
+```bash
+pipx install git+https://github.com/lekhanpro/gitmortem.git
+# or
+uv tool install git+https://github.com/lekhanpro/gitmortem.git
+```
+
 After the first tagged PyPI release:
 
 ```bash
@@ -107,6 +115,8 @@ pip install gitmortem
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lekhanpro/gitmortem/main/install.sh | bash
 ```
+
+The script uses `pipx` or `uv` when one of them is available and falls back to `pip install --user`.
 
 ### PowerShell
 
@@ -120,7 +130,7 @@ irm https://raw.githubusercontent.com/lekhanpro/gitmortem/main/install.ps1 | iex
 npm install -g github:lekhanpro/gitmortem
 ```
 
-The npm package is a wrapper for discovery and convenience. The actual runtime is still the Python CLI.
+The npm package is a wrapper for discovery and convenience. The actual runtime is still the Python CLI, so Python 3.10+ is required. The first run installs it into a private virtual environment under `~/.local/share/gitmortem-npm` (`%LOCALAPPDATA%\gitmortem-npm` on Windows).
 
 ## Who It Is For
 
@@ -131,7 +141,7 @@ The npm package is a wrapper for discovery and convenience. The actual runtime i
 
 ## Output Shape
 
-Each report aims to include:
+Each LLM-backed report aims to include:
 
 - incident summary
 - root cause
@@ -144,6 +154,8 @@ Each report aims to include:
 - prevention checklist
 - detection improvements
 
+An offline report (`--no-llm`) contains only what git can prove: commit facts, blast radius, diff highlights, and the timeline. It does not guess a root cause, a severity, or action items.
+
 ## Provider Support
 
 Groq is the default provider. The provider layer is not locked in.
@@ -154,21 +166,23 @@ Why Groq by default:
 - inexpensive enough to keep the tool practical
 - easy to override when a team already standardizes on OpenAI, Anthropic, OpenRouter, Ollama, or a compatible endpoint
 
-| Provider | Env var | Notes |
-|---|---|---|
-| `groq` | `GROQ_API_KEY` | Default provider |
-| `openai` | `OPENAI_API_KEY` | Native OpenAI API |
-| `anthropic` | `ANTHROPIC_API_KEY` | Native Anthropic API |
-| `openrouter` | `OPENROUTER_API_KEY` | OpenAI-compatible endpoint |
-| `ollama` | none required | Local model path via `http://localhost:11434/v1` |
-| `compatible` | provider-specific | Custom OpenAI-compatible base URL |
+| Provider | Env var | Default model | Notes |
+|---|---|---|---|
+| `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | Default provider |
+| `openai` | `OPENAI_API_KEY` | `gpt-6-luna` | Native OpenAI API |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Native Anthropic API |
+| `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-6-luna` | OpenAI-compatible endpoint |
+| `ollama` | none required | `llama3.1:8b` | Local model path via `http://localhost:11434/v1` |
+| `compatible` | `GITMORTEM_API_KEY`, then `OPENAI_API_KEY` | `gpt-6-luna` | Custom OpenAI-compatible base URL, usually with `--model` |
+
+Providers retire models regularly. If a default stops working, pass `--model` or set `GITMORTEM_MODEL`.
 
 Examples:
 
 ```bash
-gitmortem HEAD~1 --provider groq --model llama-3.3-70b-versatile
-gitmortem HEAD~1 --provider anthropic --model claude-3-7-sonnet-latest
-gitmortem HEAD~1 --provider compatible --base-url https://my-endpoint.example/v1 --api-key sk-...
+gitmortem HEAD~1 --provider groq --model openai/gpt-oss-20b
+gitmortem HEAD~1 --provider anthropic --model claude-opus-5-5
+gitmortem HEAD~1 --provider compatible --base-url https://my-endpoint.example/v1 --model my-model --api-key sk-...
 ```
 
 ## CLI
@@ -182,13 +196,16 @@ Important options:
 - `--repo`, `-r`: repository path
 - `--output`, `-o`: write Markdown report to a file
 - `--html`: also emit a standalone HTML report
-- `--html-output`: write HTML to a specific path
+- `--html-output`: write HTML to a specific path (implies `--html`)
 - `--provider`: `groq`, `openai`, `anthropic`, `openrouter`, `ollama`, `compatible`
 - `--model`: override the default model for the chosen provider
-- `--api-key`: inline API key override
-- `--base-url`: custom base URL for compatible endpoints
+- `--api-key`: inline API key override (visible in shell history, so prefer the environment variable)
+- `--base-url`: custom base URL for the chosen provider
 - `--window`: surrounding commit window used for timeline reconstruction
 - `--no-llm`: skip AI analysis and render a deterministic report
+- `--version`: print the version
+
+The report goes to standard output. Progress and errors go to standard error, and a failed run exits with status 1.
 
 ## Environment Variables
 
@@ -198,10 +215,11 @@ Important options:
 | `OPENAI_API_KEY` | OpenAI API key |
 | `ANTHROPIC_API_KEY` | Anthropic API key |
 | `OPENROUTER_API_KEY` | OpenRouter API key |
+| `GITMORTEM_API_KEY` | API key for `compatible` |
 | `GITMORTEM_PROVIDER` | Default provider override |
 | `GITMORTEM_MODEL` | Model override |
-| `GITMORTEM_BASE_URL` | Base URL for `compatible` or custom routing |
-| `GITMORTEM_OUTPUT_DIR` | Default directory for generated reports |
+| `GITMORTEM_BASE_URL` | Base URL override for whichever provider is selected |
+| `GITMORTEM_OUTPUT_DIR` | Directory for `--html` reports when neither `--output` nor `--html-output` is given |
 
 ## How It Works
 
@@ -210,6 +228,12 @@ Important options:
 3. A lightweight blast-radius pass looks for likely dependents.
 4. Nearby commits are used to reconstruct incident chronology.
 5. The configured provider turns those facts into a readable postmortem.
+
+### Limits
+
+- Blast radius is a heuristic. It matches import statements in Python, JavaScript, TypeScript, Java, and Go files, one level deep, in the current working tree. Dynamic loading, files in the same Go or Java package, and other languages are not detected.
+- A merge commit is compared with its first parent.
+- A shallow clone has no parent for its oldest commit. In GitHub Actions, check out with `fetch-depth: 0`.
 
 ## Why It Can Grow
 
@@ -222,7 +246,9 @@ Important options:
 
 **Does this send my whole repository to a model?**
 
-No. The tool is built around extracted commit facts, parsed diff summaries, and nearby history rather than shipping an entire repo snapshot by default.
+No. The prompts contain commit metadata (author, time, message), the author, time, and subject line of nearby commits, file names, dependency hints, and up to five added and five removed lines per changed file.
+
+Those lines are sent as they are, without redaction. If a commit might contain a secret, use `--no-llm`, which sends nothing, or a local model through `ollama`.
 
 **Can I use it without any API key?**
 
@@ -247,15 +273,19 @@ No. Groq is just the default. OpenAI, Anthropic, OpenRouter, Ollama, and compati
 ## Development
 
 ```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ruff check .
+ruff format --check .
 python -m gitmortem HEAD~1 --no-llm
 ```
 
+The tests run the real OpenAI and Anthropic SDKs against a local fake server, so they need no API key.
+
 ## Release Notes
 
-For `pip install gitmortem` to work from PyPI, configure PyPI publishing and create a version tag such as:
+For `pip install gitmortem` to work from PyPI, configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/) for `publish.yml`, set the same version in `pyproject.toml`, `package.json`, and `gitmortem/__init__.py`, and push a version tag such as:
 
 ```bash
 git tag v0.1.0
