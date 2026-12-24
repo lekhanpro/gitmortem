@@ -16,11 +16,16 @@ function Get-PythonCommand {
     throw "gitmortem install failed: Python 3.10+ is required."
 }
 
-$pythonCommand = Get-PythonCommand
-if ($pythonCommand.Length -gt 1) {
+# @() keeps a single result an array. PowerShell would otherwise return the string "python",
+# and $pythonCommand[0] would be "p".
+$pythonCommand = @(Get-PythonCommand)
+if ($pythonCommand.Count -gt 1) {
     & $pythonCommand[0] $pythonCommand[1] -m pip install --user --upgrade $source
 } else {
     & $pythonCommand[0] -m pip install --user --upgrade $source
+}
+if ($LASTEXITCODE -ne 0) {
+    throw "gitmortem install failed: pip exited with code $LASTEXITCODE."
 }
 
 Write-Output ""
