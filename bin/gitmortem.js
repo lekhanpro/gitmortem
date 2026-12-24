@@ -65,7 +65,7 @@ function install(directory, environment, source) {
     fail("Python 3.10 or newer is required.");
   }
 
-  console.error("gitmortem: setting up the Python environment (first run only)...");
+  console.error("gitmortem: setting up the Python environment (first run, or after an update)...");
   fs.mkdirSync(directory, { recursive: true });
   // Progress goes to stderr to keep stdout for the report. Running from our own directory keeps
   // Python from importing modules out of the repository the user is in.
@@ -90,6 +90,20 @@ function executable(environment, name) {
     : path.join(environment, "bin", name);
 }
 
+// A virtual environment points at the system Python and stops working when that is upgraded to
+// another minor version or removed, so the stamp also records which interpreter was used.
+function stampFor(environment, expected) {
+  return `${expected}\n${fs.realpathSync(executable(environment, "python"))}`;
+}
+
+function isCurrent(stamp, environment, expected) {
+  try {
+    return fs.readFileSync(stamp, "utf8") === stampFor(environment, expected);
+  } catch {
+    return false;
+  }
+}
+
 function main() {
   const directory = dataDirectory();
   const environment = path.join(directory, "venv");
@@ -97,9 +111,9 @@ function main() {
   const source = pipSource();
   const expected = fingerprint(source);
 
-  if (!fs.existsSync(stamp) || fs.readFileSync(stamp, "utf8") !== expected) {
+  if (!isCurrent(stamp, environment, expected)) {
     install(directory, environment, source);
-    fs.writeFileSync(stamp, expected);
+    fs.writeFileSync(stamp, stampFor(environment, expected));
   }
 
   const result = spawnSync(executable(environment, "gitmortem"), process.argv.slice(2), {
